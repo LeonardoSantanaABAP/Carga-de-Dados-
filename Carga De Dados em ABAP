@@ -1,0 +1,548 @@
+REPORT zcarga_de_dados_02.
+
+
+DATA: lt_filetable TYPE filetable,           "LISTA DE ARQUIVOS SELECIONADOS NO EXPLORADOR"
+      lv_rc        TYPE i,                   "GUARDA QNTS ARQUIVOS FOI GUARDADO NO DIALOG"
+      ls_file      TYPE file_table.          "ESTRUTURA DE 1 ARQUIVO"
+
+DATA: lt_linhas    TYPE TABLE OF string,     "GUARDA AS LINHAS DO ARQUIVO CSV
+      ls_linha     TYPE string.              "GUARDA 1 LINHA POR VEZ
+
+DATA: lt_zmara_02  TYPE TABLE OF zmara_02,   "TB INTERNA ZAMRA_02
+      ls_zmara_02  TYPE zmara_02,
+
+      lt_ZT134_02  TYPE TABLE OF zt134_02,   "TB INTERNA ZT134_02
+      ls_ZT134_02  TYPE zt134_02,
+      lt_ZT134T_02 TYPE TABLE OF zt134T_02,  "TB INTERNA ZT134_02 DE TEXTO
+      ls_ZT134T_02 TYPE zt134T_02,
+
+      lt_ZT023_02  TYPE TABLE OF ZT023_02,   "TB INTERNA ZT023_02
+      ls_ZT023_02  TYPE ZT023_02,
+      lt_ZT023T_02 TYPE TABLE OF ZT023T_02,  "TB INTERNA ZTO23_02 DE TEXTO
+      ls_ZT023T_02 TYPE ZT023T_02,
+
+      lt_ZT006_02  TYPE TABLE OF ZT006_02,   "TB INTERNA DA ZT006_02
+      ls_ZT006_02  TYPE ZT006_02,
+      lt_ZT006T_02 TYPE TABLE OF ZT006T_02,  "TB INTERNA ZTO06_02 DE TEXTO
+      ls_ZT006T_02 TYPE ZT006T_02,
+
+      lt_ZMARC_02  TYPE TABLE OF ZMARC_02,   "TB INTERNA ZMARC_02
+      LS_ZMARC_02  TYPE ZMARC_02,
+      lv_quan      TYPE C LENGTH 30,         "VARIAVEL USADA PARA RECEBER O ZMINBE E CONVERTER NUMERICO"
+
+      lt_ZT001W_02  TYPE TABLE OF ZT001W_02, "TB INTERNA PRA GUARDAR NO BANCO DA ZT001W_02
+      LS_ZT001W_02  TYPE ZT001W_02,
+      lt_ZT001WT_02 TYPE TABLE OF ZT001WT_02, "TB INTERNA DA ZT001W_02 texto
+      LS_ZT001WT_02 TYPE ZT001WT_02,
+
+      lt_ZT460A_02  TYPE TABLE OF ZT460A_02,  "TB INTERNA  DA ZT460A_02
+      LS_ZT460A_02  TYPE ZT460A_02,
+      lt_ZT460AT_02 TYPE TABLE OF ZT460AT_02, "TB INTERNA DA ZT460A_02 TEXTO
+      LS_ZT460AT_02 TYPE ZT460AT_02,
+
+      lt_ZMARD_02 TYPE TABLE OF ZMARD_02,     "TB INTERNA DA ZMARD_02
+      LS_ZMARD_02 TYPE ZMARD_02,
+      lv_quan2    TYPE C LENGTH 30.
+
+DATA: lt_dd03l TYPE TABLE OF dd03l.           "TB INTERNA DO TIPO DD03L PARA GUARDAR OS DADO DA TB, USEI PRA FZR A VALIDAÇÃO"
+DATA: ls_dd03l TYPE dd03l,
+      lv_cab   TYPE string.
+
+DATA: lv_tabname TYPE dd03l-tabname.
+
+*TELA DE SELEÇÃO*
+SELECTION-SCREEN BEGIN OF BLOCK b1 WITH FRAME TITLE TEXT-001.
+  PARAMETERS: p_file TYPE string.                  "ESSE CAMPO DO CAMINHO DO ARQUIVO CSV
+
+  PARAMETERS: p_mara   RADIOBUTTON GROUP gr01 DEFAULT 'X' USER-COMMAND c1,
+              p_zt134  RADIOBUTTON GROUP gr01,
+              p_zt023  RADIOBUTTON GROUP gr01,
+              p_zt006  RADIOBUTTON GROUP gr01,
+              p_zmarc  RADIOBUTTON GROUP gr01,
+              p_zt001w RADIOBUTTON GROUP gr01,
+              p_zt460a RADIOBUTTON GROUP gr01,
+              p_zmard  RADIOBUTTON GROUP gr01.
+SELECTION-SCREEN END OF BLOCK b1.
+
+AT SELECTION-SCREEN ON VALUE-REQUEST FOR p_file.
+
+  CALL METHOD cl_gui_frontend_services=>file_open_dialog "FUNÇAO PRA ABRIR O EXPLORADOR PARA ESCOLHER O ARQUIVO"
+    EXPORTING
+      window_title = 'SELECIONAR O CSV '         "TITULO DA JANELA
+      file_filter  = 'CSV'                       "AQUI EU FILTRO OS ARQUIVOS CSV"
+    CHANGING
+      file_table   = lt_filetable                "GUARDA O ARQUIVO ESCOLHIDO
+      rc           = lv_rc.                      "GUARDA A QNT ESCOLHIDO
+
+  IF lv_rc > 0.
+    READ TABLE lt_filetable INTO ls_file INDEX 1."PEGA O ARQUIVO ESCOLHIDO
+    p_file = ls_file-filename.                   "E JOGA PRA CÁ ONDE FICA GUARDADO
+  ENDIF.
+
+START-OF-SELECTION.
+
+  "VEREFICA QUAL BOTÃO FOI ESCOLHIDO E GUARDA O NOME DA TB NA LV_TABNAME
+  IF     p_mara  IS NOT INITIAL.
+    lv_tabname  = 'ZMARA_02'.
+  ELSEIF p_zt134 IS NOT INITIAL.
+    lv_tabname = 'ZT134T_02'.
+  ELSEIF p_zt023 IS NOT INITIAL.
+    lv_tabname = 'ZT023T_02'.
+  ELSEIF p_zt006 IS NOT INITIAL.
+    lv_tabname = 'ZT006T_02'.
+  ELSEIF p_zmarc IS NOT INITIAL.
+    lv_tabname = 'ZMARC_02'.
+  ELSEIF p_zt001w IS NOT INITIAL.
+    lv_tabname = 'ZT001WT_02'.
+  ELSEIF p_zt460a IS NOT INITIAL.
+    lv_tabname = 'ZT460AT_02'.
+  ELSEIF p_zmard IS NOT INITIAL.
+    lv_tabname = 'ZMARD_02'.
+  ENDIF.
+
+
+  CALL METHOD cl_gui_frontend_services=>gui_upload "LÊ O ARQUIVO CSV
+    EXPORTING
+      filename = p_file            "CAMINHO DO ARQUIVO
+      filetype = 'ASC'             "ARQUIVO TEXTO
+    CHANGING
+      data_tab = lt_linhas
+    EXCEPTIONS
+      OTHERS   = 1.
+
+  IF sy-subrc <> 0.
+    MESSAGE 'ERRO AO LER O ARQUIVO FÍSICO.' TYPE 'I' DISPLAY LIKE 'E'. "TRATAMENTO DE ERRO
+    STOP.
+  ENDIF.
+
+  SELECT * FROM dd03l               "BUSCO A ESTRUTURA DA TB
+    INTO TABLE lt_dd03l
+    WHERE tabname = lv_tabname.     "E GUARDO NA TB INTERNA
+  SORT lt_dd03l BY position.
+
+  LOOP AT lt_dd03l INTO ls_dd03l.   "ESSE LOOP EU PULO O PRIMEIRO CAMPO PQ É O MANDT E CRIO A SEQUENCIA
+    IF sy-tabix = 1.
+      CONTINUE.
+    ENDIF.
+    IF lv_cab IS INITIAL.
+      lv_cab = ls_dd03l-fieldname.
+    ELSE.
+      CONCATENATE lv_cab ls_dd03l-fieldname INTO lv_cab SEPARATED BY ';'.
+    ENDIF.
+  ENDLOOP.
+
+  "VALIDA CABEÇALHO
+  READ TABLE lt_linhas INTO ls_linha INDEX 1. "LEIO A 1 LINHA DA TB CABEÇALHO"
+  IF sy-subrc = 0.
+    IF lv_cab NE ls_linha.  "COMPARO COM O CABECALHO DO ARQUIVO CSV"
+      MESSAGE i398(00) WITH 'LAYOUT INVALIDO'.
+      EXIT.
+    ENDIF.
+  ENDIF.
+
+  CASE lv_tabname. "DECISAO SELECIONADA PELO USUÁRIO AI DEFINE QUAL WHEN VAI EXECULTAR
+    WHEN 'ZMARA_02'.
+      LOOP AT lt_linhas  INTO ls_linha. "PERCORRE TODAS AS LINHAS DO ARQUIVO CSV CARREGADO NA MEMÓRIA
+
+        IF sy-tabix = 1.   "PULA O CABEÇALHO"
+          CONTINUE.
+        ENDIF.
+
+        ls_zmara_02-zmandt = sy-mandt. " PREENCHE AUTOMATICAMENTE O CAMPO MANDT E O MANDT N PODE ESTA NO CSV
+
+        SPLIT ls_linha AT ';' INTO ls_zmara_02-zmatnr  "PARA OS VALORES DA LINHA CSV CONFORME O ; E É DIREC AO CAMPO CERTO DA TABELA
+                                   ls_zmara_02-zmtart
+                                   ls_zmara_02-zmatkl
+                                   ls_zmara_02-zmeins
+                                   ls_zmara_02-zersda.
+
+        APPEND ls_zmara_02 TO lt_zmara_02.  "GUARDA A LINHA DA TB INTERNA
+        CLEAR  ls_zmara_02.                 "LIMPA ESTRUTURA PRA PROXIMA LINHA
+        "DELETE FROM ZMARA_02. SÓ ATIVO QND FOR LIMPAR OS DADOS DA TB_MARA
+      ENDLOOP.
+    WHEN 'ZT134T_02'.
+      LOOP AT lt_linhas  INTO ls_linha.
+
+        IF sy-tabix = 1.   "PULA O CABEÇALHO"
+          CONTINUE.
+        ENDIF.
+
+        ls_ZT134T_02-zmandt = sy-mandt. "PREENCHE MANDANTE DA TABELA DE TEXTO
+
+        SPLIT ls_linha AT ';' INTO ls_ZT134T_02-ZMTART
+                                   ls_ZT134T_02-ZSPRAS
+                                   ls_ZT134T_02-ZMTBEZ.
+
+        ls_ZT134_02-zmandt = sy-mandt. " AQUI EU TO ADD O MANDT SOZINHO, SÓ N PODE ESTAR COM MANDT NO ARQUIVO SENÃO FUDEU E BUGA TUDO
+
+        ls_ZT134_02-ZMTART = ls_ZT134T_02-ZMTART.
+
+        APPEND ls_ZT134T_02 TO lt_ZT134T_02. "GUARDA A LINHA DA TB INTERNAE DE TEXTO
+        APPEND ls_ZT134_02  TO lt_ZT134_02.  "GUARDA A LINHA DA TB INTERNA
+        CLEAR  ls_ZT134T_02.
+        CLEAR  ls_ZT134_02.                 "LIMPA ESTRUTURA PRA PROXIMA LINHA
+        "DELETE FROM ZMARA_02. SÓ ATIVO QND FOR LIMPAR OS DADOS DA ZT134_02
+      ENDLOOP.
+    WHEN 'ZT023T_02'.
+      LOOP AT lt_linhas  INTO ls_linha.
+
+        IF sy-tabix = 1.   "PULA O CABEÇALHO"
+          CONTINUE.
+        ENDIF.
+
+        ls_ZT023T_02-zmandt = sy-mandt.
+
+        SPLIT ls_linha AT ';' INTO ls_ZT023T_02-ZMATKL
+                                   ls_ZT023T_02-ZSPRAS
+                                   ls_ZT023T_02-ZWGBEZ.
+
+        ls_ZT023_02-zmandt = sy-mandt. " AQUI EU TO ADD O MANDT SOZINHO, SÓ N PODE ESTAR COM MANDT NO ARQUIVO SENÃO FUDEU E BUGA TUDO
+
+        ls_ZT023_02-ZMATKL = ls_ZT023T_02-ZMATKL.
+
+        APPEND ls_ZT023T_02 TO lt_ZT023T_02. "GUARDA A LINHA DA TB INTERNAE DE TEXTO
+        APPEND ls_ZT023_02  TO lt_ZT023_02. "GUARDA A LINHA DA TB INTERNA
+        CLEAR  ls_ZT023T_02.
+        CLEAR  ls_ZT023_02.                 "LIMPA ESTRUTURA PRA PROXIMA LINHA
+        "DELETE FROM ZMARA_02. SÓ ATIVO QND FOR LIMPAR OS DADOS DA ZT134_02
+      ENDLOOP.
+    WHEN 'ZT006T_02'.
+       LOOP AT lt_linhas  INTO ls_linha.
+
+        IF sy-tabix = 1.   "PULA O CABEÇALHO"
+          CONTINUE.
+        ENDIF.
+
+        ls_ZT006T_02-zmandt = sy-mandt.
+
+        SPLIT ls_linha AT ';' INTO ls_ZT006T_02-ZMEINS
+                                   ls_ZT006T_02-ZSPRAS
+                                   ls_ZT006T_02-ZMSEHL.
+
+        ls_ZT006_02-zmandt = sy-mandt. " AQUI EU TO ADD O MANDT SOZINHO, SÓ N PODE ESTAR COM MANDT NO ARQUIVO SENÃO FUDEU E BUGA TUDO
+
+        ls_ZT006_02-ZMEINS = ls_ZT006T_02-ZMEINS.
+
+        APPEND ls_ZT006T_02  TO lt_ZT006T_02. "GUARDA A LINHA DA TB INTERNAE DE TEXTO
+        APPEND ls_ZT006_02   TO lt_ZT006_02. "GUARDA A LINHA DA TB INTERNA
+        CLEAR  ls_ZT006T_02.
+        CLEAR  ls_ZT006_02.                 "LIMPA ESTRUTURA PRA PROXIMA LINHA
+        "DELETE FROM ZMARA_02. SÓ ATIVO QND FOR LIMPAR OS DADOS DA ZT134_02
+      ENDLOOP.
+    WHEN 'ZMARC_02'.
+      LOOP AT lt_linhas  INTO ls_linha.
+
+        IF sy-tabix = 1.   "PULA O CABEÇALHO"
+          CONTINUE.
+        ENDIF.
+
+        ls_ZMARC_02-zmandt = sy-mandt. " AQUI EU TO ADD O MANDT SOZINHO, SÓ N PODE ESTAR COM MANDT NO ARQUIVO SENÃO FUDEU E BUGA TUDO
+
+        SPLIT ls_linha AT ';' INTO ls_ZMARC_02-ZMATNR
+                                   ls_ZMARC_02-ZWERKS
+                                   ls_ZMARC_02-ZSOBSL
+                                   LV_QUAN.
+                                   CONDENSE lv_quan NO-GAPS.
+                                   ls_ZMARC_02-ZMINBE = lv_quan.
+
+        APPEND ls_ZMARC_02 TO lt_ZMARC_02. "GUARDA A LINHA DA TB INTERNA
+        CLEAR  ls_ZMARC_02.                 "LIMPA ESTRUTURA PRA PROXIMA LINHA
+        "DELETE FROM ZMARA_02. SÓ ATIVO QND FOR LIMPAR OS DADOS DA TB_MARC_02
+      ENDLOOP.
+    WHEN 'ZT001WT_02'.
+      LOOP AT lt_linhas  INTO ls_linha.
+
+        IF sy-tabix = 1.   "PULA O CABEÇALHO"
+          CONTINUE.
+        ENDIF.
+
+        ls_ZT001WT_02-zmandt = sy-mandt.
+
+        SPLIT ls_linha AT ';' INTO ls_ZT001WT_02-ZWERKS
+                                   ls_ZT001WT_02-ZSPRAS
+                                   ls_ZT001WT_02-ZNAME1.
+
+
+        ls_ZT001W_02-ZWERKS = ls_ZT001WT_02-ZWERKS.
+
+        ls_ZT006_02-zmandt = sy-mandt. " AQUI EU TO ADD O MANDT SOZINHO, SÓ N PODE ESTAR COM MANDT NO ARQUIVO SENÃO FUDEU E BUGA TUDO
+
+        APPEND ls_ZT001WT_02  TO lt_ZT001WT_02. "GUARDA A LINHA DA TB INTERNAE DE TEXTO
+        APPEND ls_ZT001W_02    TO lt_ZT001W_02. "GUARDA A LINHA DA TB INTERNA
+        CLEAR  ls_ZT001WT_02.
+        CLEAR  ls_ZT001W_02.                 "LIMPA ESTRUTURA PRA PROXIMA LINHA
+        "DELETE FROM ZMARA_02. SÓ ATIVO QND FOR LIMPAR OS DADOS DA ZT134_02
+      ENDLOOP.
+    WHEN 'ZT460AT_02'.
+      LOOP AT lt_linhas  INTO ls_linha.
+
+        IF sy-tabix = 1.   "PULA O CABEÇALHO"
+          CONTINUE.
+        ENDIF.
+
+        ls_ZT460AT_02-zmandt = sy-mandt.
+
+        SPLIT ls_linha AT ';' INTO ls_ZT460AT_02-ZSOBSL
+                                   ls_ZT460AT_02-ZSPRAS
+                                   ls_ZT460AT_02-ZLTEXT.
+
+
+        ls_ZT460A_02-ZSOBSL = ls_ZT460AT_02-ZSOBSL.
+
+        ls_ZT460A_02-zmandt = sy-mandt. " AQUI EU TO ADD O MANDT SOZINHO, SÓ N PODE ESTAR COM MANDT NO ARQUIVO SENÃO FUDEU E BUGA TUDO
+
+        APPEND ls_ZT460AT_02  TO lt_ZT460AT_02. "GUARDA A LINHA DA TB INTERNAE DE TEXTO
+        APPEND ls_ZT460A_02   TO lt_ZT460A_02. "GUARDA A LINHA DA TB INTERNA
+        CLEAR  ls_ZT460AT_02.
+        CLEAR  ls_ZT460A_02.                 "LIMPA ESTRUTURA PRA PROXIMA LINHA
+        "DELETE FROM ZMARA_02. SÓ ATIVO QND FOR LIMPAR OS DADOS DA ZT134_02
+      ENDLOOP.
+    WHEN 'ZMARD_02'.
+        LOOP AT lt_linhas  INTO ls_linha.
+
+        IF sy-tabix = 1.   "PULA O CABEÇALHO"
+          CONTINUE.
+        ENDIF.
+
+        ls_ZMARD_02-zmandt = sy-mandt. " AQUI EU TO ADD O MANDT SOZINHO, SÓ N PODE ESTAR COM MANDT NO ARQUIVO SENÃO FUDEU E BUGA TUDO
+
+        SPLIT ls_linha AT ';' INTO ls_ZMARD_02-ZMATNR
+                                   ls_ZMARD_02-ZWERKS
+                                   lv_quan2.
+                                   CONDENSE lv_quan2 NO-GAPS.
+                                   ls_ZMARD_02-ZLABST = lv_quan2.
+
+        APPEND ls_ZMARD_02 TO lt_ZMARD_02. "GUARDA A LINHA DA TB INTERNA
+        CLEAR  ls_ZMARD_02.                 "LIMPA ESTRUTURA PRA PROXIMA LINHA
+        "DELETE FROM ZMARA_02. SÓ ATIVO QND FOR LIMPAR OS DADOS DA TB_MARC_02
+      ENDLOOP.
+  ENDCASE.
+
+*GRAVA NA TABELA DO BANCO DAS TB
+  IF lt_zmara_02 IS NOT INITIAL.
+    MODIFY zmara_02 FROM TABLE lt_zmara_02. "AQUI ATULIZA OU INSERE OS DADO NO BANCO zmara_02
+
+    IF sy-subrc = 0.
+      COMMIT WORK.
+      MESSAGE 'ARQUIVO PROCESSADO E GRAVADO NA ZMARA_02!' TYPE 'S'.
+    ELSE.
+      ROLLBACK WORK. " DESFAZ QUALQUER ALTERAÇÃO EM CASO DE ERRO
+      MESSAGE 'ERRO AO GRAVAR OS DADOS.' TYPE 'E'.
+    ENDIF.
+  ENDIF.
+
+
+  IF lt_ZT134_02 IS NOT INITIAL.
+    MODIFY zt134_02 FROM TABLE lt_ZT134_02. "AQUI ATULIZA NO BANCO zt134_02
+
+    IF sy-subrc = 0.
+      COMMIT WORK.
+      MESSAGE 'ARQUIVO PROCESSADO E GRAVADO NA ZT134_02!' TYPE 'S'.
+    ELSE.
+      ROLLBACK WORK.
+      MESSAGE 'ERRO AO GRAVAR OS DADOS.' TYPE 'E'.
+    ENDIF.
+  ENDIF.
+
+
+IF lt_ZT134T_02 IS NOT INITIAL.
+    MODIFY zt134T_02 FROM TABLE lt_ZT134T_02. "AQUI ATULIZA NO BANCO zt134_02 DE TEXTO AGORA
+
+    IF sy-subrc = 0.
+      COMMIT WORK.
+      MESSAGE 'ARQUIVO PROCESSADO E GRAVADO NA ZT134T_02!' TYPE 'S'.
+    ELSE.
+      ROLLBACK WORK.
+      MESSAGE 'ERRO AO GRAVAR OS DADOS.' TYPE 'E'.
+    ENDIF.
+  ENDIF.
+
+
+   IF lt_ZT023_02 IS NOT INITIAL.
+    MODIFY ZT023_02 FROM TABLE lt_ZT023_02. "AQUI ATULIZA NO BANCO ZT023_02
+
+    IF sy-subrc = 0.
+      COMMIT WORK.
+      MESSAGE 'ARQUIVO PROCESSADO E GRAVADO NA ZT023_02!' TYPE 'S'.
+    ELSE.
+      ROLLBACK WORK.
+      MESSAGE 'ERRO AO GRAVAR OS DADOS.' TYPE 'E'.
+    ENDIF.
+  ENDIF.
+
+IF lt_ZT023T_02 IS NOT INITIAL.
+    MODIFY ZT023T_02 FROM TABLE lt_ZT023T_02. "AQUI ATULIZA NO BANCO ZT023t _02 DE TEXTO
+
+    IF sy-subrc = 0.
+      COMMIT WORK.
+      MESSAGE 'ARQUIVO PROCESSADO E GRAVADO NA ZT134T_02!' TYPE 'S'.
+    ELSE.
+      ROLLBACK WORK.
+      MESSAGE 'ERRO AO GRAVAR OS DADOS.' TYPE 'E'.
+    ENDIF.
+ENDIF.
+
+   IF lt_ZT006_02 IS NOT INITIAL.
+    MODIFY ZT006_02 FROM TABLE lt_ZT006_02. "AQUI ATULIZA NO BANCO ZT006_02
+
+    IF sy-subrc = 0.
+      COMMIT WORK.
+      MESSAGE 'ARQUIVO PROCESSADO E GRAVADO NA ZT006_02!' TYPE 'S'.
+    ELSE.
+      ROLLBACK WORK.
+      MESSAGE 'ERRO AO GRAVAR OS DADOS.' TYPE 'E'.
+    ENDIF.
+  ENDIF.
+
+  IF lt_ZT006T_02 IS NOT INITIAL.
+    MODIFY ZT006T_02 FROM TABLE lt_ZT006T_02. "AQUI ATULIZA NO BANCO ZT006_02 DE TEXTO
+
+    IF sy-subrc = 0.
+      COMMIT WORK.
+      MESSAGE 'ARQUIVO PROCESSADO E GRAVADO NA ZT006_02!' TYPE 'S'.
+    ELSE.
+      ROLLBACK WORK.
+      MESSAGE 'ERRO AO GRAVAR OS DADOS.' TYPE 'E'.
+    ENDIF.
+  ENDIF.
+
+
+  IF  lt_ZMARC_02 IS NOT INITIAL.
+    MODIFY ZMARC_02 FROM TABLE  lt_ZMARC_02. "AQUI ATULIZA NO BANCO ZMARC_02
+
+    IF sy-subrc = 0.
+      COMMIT WORK.
+      MESSAGE 'ARQUIVO PROCESSADO E GRAVADO NA ZMARC_02!' TYPE 'S'.
+    ELSE.
+      ROLLBACK WORK.
+      MESSAGE 'ERRO AO GRAVAR OS DADOS.' TYPE 'E'.
+    ENDIF.
+  ENDIF.
+
+
+
+    IF  lt_ZT001W_02 IS NOT INITIAL.
+    MODIFY ZT001W_02 FROM TABLE  lt_ZT001W_02. "AQUI ATULIZA NO BANCO NO ZT001W_02
+
+    IF sy-subrc = 0.
+      COMMIT WORK.
+      MESSAGE 'ARQUIVO PROCESSADO E GRAVADO NA ZT001W_02' TYPE 'S'.
+    ELSE.
+      ROLLBACK WORK.
+      MESSAGE 'ERRO AO GRAVAR OS DADOS.' TYPE 'E'.
+    ENDIF.
+  ENDIF.
+
+
+IF  lt_ZT001WT_02 IS NOT INITIAL.
+    MODIFY ZT001WT_02 FROM TABLE  lt_ZT001WT_02. "AQUI ATULIZA NO BANCO NO ZT001W_02 TEXTO
+
+    IF sy-subrc = 0.
+      COMMIT WORK.
+      MESSAGE 'ARQUIVO PROCESSADO E GRAVADO NA ZT001W_02' TYPE 'S'.
+    ELSE.
+      ROLLBACK WORK.
+      MESSAGE 'ERRO AO GRAVAR OS DADOS.' TYPE 'E'.
+    ENDIF.
+  ENDIF.
+
+
+
+
+    IF  lt_ZT460A_02 IS NOT INITIAL.
+    MODIFY ZT460A_02 FROM TABLE  lt_ZT460A_02. "AQUI ATULIZA NO BANCO DO ZT460A_02
+
+    IF sy-subrc = 0.
+      COMMIT WORK.
+      MESSAGE 'ARQUIVO PROCESSADO E GRAVADO NA ZT460A_02!' TYPE 'S'.
+    ELSE.
+      ROLLBACK WORK.
+      MESSAGE 'ERRO AO GRAVAR OS DADOS.' TYPE 'E'.
+    ENDIF.
+  ENDIF.
+
+
+
+   IF  lt_ZT460AT_02 IS NOT INITIAL.
+    MODIFY ZT460AT_02 FROM TABLE  lt_ZT460AT_02. "AQUI ATULIZA NO BANCO DO ZT460A_02 DE TEXTO
+
+    IF sy-subrc = 0.
+      COMMIT WORK.
+      MESSAGE 'ARQUIVO PROCESSADO E GRAVADO NA ZT460A_02!' TYPE 'S'.
+    ELSE.
+      ROLLBACK WORK.
+      MESSAGE 'ERRO AO GRAVAR OS DADOS.' TYPE 'E'.
+    ENDIF.
+  ENDIF.
+
+
+
+
+  IF  lt_ZMARD_02 IS NOT INITIAL.
+    MODIFY ZMARD_02 FROM TABLE  lt_ZMARD_02. "AQUI ATULIZA NO BANCO DO ZMARD_02
+
+    IF sy-subrc = 0.
+      COMMIT WORK.
+      MESSAGE 'ARQUIVO PROCESSADO E GRAVADO NA ZMARD_02.!' TYPE 'S'.
+    ELSE.
+      ROLLBACK WORK.
+      MESSAGE 'ERRO AO GRAVAR OS DADOS.' TYPE 'E'.
+    ENDIF.
+  ENDIF.
+
+
+
+PERFORM F_EXIB_ALV.
+
+FORM f_exib_alv .
+DATA:   go_alv       TYPE REF TO cl_salv_table,
+        gr_functions TYPE REF TO cl_salv_functions_list, "CONTROLA OS BOTOES/ORDENAR/FILTRA/LAYOUT"
+        go_display   TYPE REF TO cl_salv_display_settings, "CONTROLA O TITULO E APARENCIA DO ALV
+        go_salv_msg  TYPE REF TO cx_salv_msg, "OBJ DE ERRO
+        go_columns   TYPE REF TO cl_salv_columns_table, "CONTROLA A LARGURA DA COLUNA ETC
+        gv_text      TYPE string.
+
+
+FIELD-SYMBOLS: <fs_tab> TYPE ANY TABLE.  "FIELD-SYMBOL GENÉRICO QUE PODE APONTAR PARA QUALQUER TABELA
+  DATA: i_table         TYPE REF TO data. "REF GENÉRICA DE DADOS.
+  CREATE DATA i_table TYPE TABLE OF (LV_TABNAME). "CRIA TABELA INTERNA COM BASE NO NOME DA TABELA SELECIONADA LÁ EM CIMA
+  ASSIGN i_table->* TO <fs_tab>.
+
+
+  IF     p_mara  IS NOT INITIAL.
+    <fs_tab>   = LT_ZMARA_02.
+  ELSEIF p_zt134 IS NOT INITIAL.
+    <fs_tab>   = LT_ZT134T_02.
+  ELSEIF p_zt023 IS NOT INITIAL.
+    <fs_tab>   = LT_ZT023T_02.
+  ELSEIF p_zt006 IS NOT INITIAL.
+    <fs_tab>   = LT_ZT006T_02.
+  ELSEIF p_zmarc IS NOT INITIAL.
+        <fs_tab> = LT_ZMARC_02.
+  ELSEIF p_zt001w IS NOT INITIAL.
+     <fs_tab>   = LT_ZT001WT_02.
+  ELSEIF p_zt460a IS NOT INITIAL.
+   <fs_tab>   = LT_ZT460AT_02.
+  ELSEIF p_zmard IS NOT INITIAL.
+    <fs_tab>   = LT_ZMARD_02.
+  ENDIF.
+
+  TRY.
+      cl_salv_table=>factory(
+        IMPORTING
+          r_salv_table = go_alv
+        CHANGING
+          t_table      = <FS_TAB>[] ).
+    CATCH cx_salv_msg INTO go_salv_msg.
+      gv_text = go_salv_msg->get_text( ).
+      MESSAGE e056(zgenerica) WITH gv_text.
+  ENDTRY.
+  gr_functions = go_alv->get_functions( ).
+  gr_functions->set_all( 'X' ).
+
+  IF go_alv IS BOUND.
+     go_display = go_alv->get_display_settings( ).
+     go_display->set_list_header( 'ALV DO LEOZÃO O BRABO DA PG' ).
+     go_alv->display( ).
+  ENDIF.
+ENDFORM.
